@@ -155,6 +155,7 @@ func (s *panelState) restoreSearchFocus() {
 	if s.scope == nil || !s.engaged() || s.searchRef == nil {
 		return
 	}
+	s.clearRowSelection()
 	s.searchRef.Focus()
 }
 
@@ -208,6 +209,7 @@ func (s *panelState) clickRow(id string, clicks int) {
 	if id == "" {
 		return
 	}
+	s.clearRowSelection()
 	index, found := s.rowPosition(id)
 	s.selectRow(id)
 	if s.searchRef != nil {
@@ -295,6 +297,7 @@ func (s *panelState) togglePreview() {
 	if s.preview.Get().Kind == "" {
 		s.loadPreview(s.selectedID.Get())
 	}
+	s.clearRowSelection()
 	s.hoveredID.Set("")
 	s.previewAnchorOff.Set(false)
 	s.previewOpen.Set(true)
@@ -309,6 +312,7 @@ func (s *panelState) togglePreview() {
 // closeTransient dismisses overlays and dialogs when the panel hides so the
 // next open starts with the same clean surface as the macOS panel.
 func (s *panelState) closeTransient() {
+	s.clearRowSelection()
 	s.cancelPendingClick()
 	s.cancelRequests()
 	s.hoveredID.Set("")
