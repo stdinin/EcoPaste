@@ -65,6 +65,7 @@ type panelBindingRect struct {
 type panelWindowBinding struct {
 	owner       uintptr
 	capsule     uintptr
+	copyAt      func(float64, float64) bool
 	blankDrag   func(x, y float64) bool
 	syncing     bool
 	dragging    bool
@@ -89,7 +90,7 @@ var (
 // Windows owned windows do not follow owner moves by themselves. blankDrag,
 // when not nil, reports whether a main-window client point in points is empty
 // list background so presses there can drag the window like the caption area.
-func BindPanelWindows(owner, capsule uintptr, blankDrag func(x, y float64) bool) error {
+func BindPanelWindows(owner, capsule uintptr, blankDrag, copyAt func(x, y float64) bool) error {
 	if owner == 0 || capsule == 0 {
 		return fmt.Errorf("panel window binding needs both window handles")
 	}
@@ -109,7 +110,7 @@ func BindPanelWindows(owner, capsule uintptr, blankDrag func(x, y float64) bool)
 	// stays above the main panel and hides with it.
 	_, _, _ = panelSetWindowLongPtrW.Call(capsule, panelGwlHwndParent, owner)
 
-	binding := &panelWindowBinding{owner: owner, capsule: capsule, blankDrag: blankDrag}
+	binding := &panelWindowBinding{owner: owner, capsule: capsule, blankDrag: blankDrag, copyAt: copyAt}
 	if err := installPanelSubclass(capsule, binding, true); err != nil {
 		return err
 	}
@@ -170,7 +171,11 @@ func panelSubclassProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		sub.binding.dragging = false
 	}
 	if !sub.capsule && msg == panelWmLButtonDown && sub.binding.blankDrag != nil {
-		if sub.binding.blankDragAt(hwnd, lParam) && sub.binding.startDrag(hwnd) {
+		x, y := panelClientPoint(hwnd, lParam)
+		if sub.binding.copyAt != nil && sub.binding.copyAt(x, y) {
+			return 0
+		}
+		if sub.binding.blankDrag(x, y) && sub.binding.startDrag(hwnd) {
 			return 0
 		}
 	}
@@ -189,7 +194,7 @@ func panelSubclassProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	return ret
 }
 
-func (b *panelWindowBinding) blankDragAt(hwnd, lParam uintptr) bool {
+func panelClientPoint(hwnd, lParam uintptr) (float64, float64) {
 	x := int16(lParam & 0xFFFF)
 	y := int16(lParam >> 16 & 0xFFFF)
 	dpi, _, _ := panelGetDpiForWindow.Call(hwnd)
@@ -197,7 +202,7 @@ func (b *panelWindowBinding) blankDragAt(hwnd, lParam uintptr) bool {
 		dpi = 96
 	}
 	scale := 96 / float64(dpi)
-	return b.blankDrag(float64(x)*scale, float64(y)*scale)
+	return float64(x) * scale, float64(y) * scale
 }
 
 func (b *panelWindowBinding) startDrag(hwnd uintptr) bool {

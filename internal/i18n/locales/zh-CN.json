@@ -344,6 +344,8 @@
     "failed": "打开日志目录失败"
   },
   "panel": {
+    "expand": "展开",
+    "collapse": "收起",
     "all": "全部",
     "clearHistory": "清除历史",
     "count": "%d 条记录",

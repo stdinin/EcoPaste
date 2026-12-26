@@ -1,6 +1,7 @@
 package desktopui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -160,4 +161,86 @@ func TestPanelRowImageFitsDensityHeight(t *testing.T) {
 func writePanelImage(t *testing.T) string {
 	t.Helper()
 	return writePanelFileIcon(t)
+}
+
+func TestRowExpandOnlyClippedText(t *testing.T) {
+	h := previewSelectionHistory()
+	h.items[0].Title = "标题\n第一行\n第二行\n第三行"
+	app := startPanelWithDisplay(t, h, presentation.PanelDisplay{TextMaxLines: 1})
+	app.WaitFor("id:row-toggle-one", 2*time.Second)
+	if app.Exists("id:row-toggle-two") {
+		t.Fatal("toggle on short text")
+	}
+	app.Press("id:row-toggle-one")
+	app.WaitFor("text:第一行\n第二行\n第三行", time.Second)
+	app.Press("id:row-toggle-one")
+	app.Settle()
+	if app.Exists("text:第一行\n第二行\n第三行") {
+		t.Fatal("still expanded")
+	}
+}
+
+func TestRowWrappedExpand(t *testing.T) {
+	h := previewSelectionHistory()
+	h.items[0].Title = strings.Repeat("中文 abc ", 50)
+	app := startPanelWithDisplay(t, h, presentation.PanelDisplay{TextMaxLines: 2})
+	app.WaitFor("id:row-toggle-one", time.Second)
+	y := func() core.Points { return app.Find("id:history-row-content-one").Frame.Size.Height }
+	before := y()
+	app.Press("id:row-toggle-one")
+	app.Settle()
+	if y() <= before {
+		t.Fatal("long line still clipped")
+	}
+}
+
+func TestRowSelectionCopy(t *testing.T) {
+	for _, via := range []string{"button", "shortcut", "native"} {
+		t.Run(via, func(t *testing.T) {
+			h := previewSelectionHistory()
+			h.items[0].Title = "标题一\n第二行文本"
+			var copyAt func(float64, float64) bool
+			app := startPanel(t, Model{History: h, BindFragmentCopy: func(f func(float64, float64) bool) { copyAt = f }})
+			app.WaitFor("text:第二行文本", 2*time.Second)
+			app.SelectTextRange("id:row-area-one", "text:标题一", 1, "text:第二行文本", 3)
+			b := app.WaitFor("id:row-copy-one", time.Second).WindowFrame()
+			if app.Exists("id:row-copy-two") {
+				t.Fatal("selection leaked")
+			}
+			switch via {
+			case "button":
+				app.Press("id:row-copy-one")
+			case "shortcut":
+				app.Key("mod+c")
+			case "native":
+				if copyAt(0, 0) || !copyAt(float64(b.Origin.X+10), float64(b.Origin.Y+10)) {
+					t.Fatalf("bad native hit %v", b)
+				}
+			}
+			waitForCopyResult(t, h, func() bool { return h.copyTextCall == 1 })
+			h.mu.Lock()
+			got, whole := h.copiedText, h.copyCalls
+			h.mu.Unlock()
+			if got != "题一\n第二行" || whole != 0 {
+				t.Fatalf("copied %q, whole=%d", got, whole)
+			}
+			app.WaitFor("text:"+i18n.T(i18n.NoticeCopied)+" >> nth=0", time.Second)
+			app.SelectTextRange("id:row-area-one", "text:标题一", 0, "text:标题一", 0)
+			app.Settle()
+			if app.Exists("id:row-copy-one") {
+				t.Fatal("button left after deselection")
+			}
+		})
+	}
+}
+
+func TestRowExpandExplicitLineBreaks(t *testing.T) {
+	h := previewSelectionHistory()
+	h.items[0].Title = "标题\n第一行\n第二行\n第三行"
+	app := startPanelWithDisplay(t, h, presentation.PanelDisplay{TextMaxLines: 3})
+	app.WaitFor("text:第一行\n第二行", time.Second)
+	app.Press("id:row-toggle-one")
+	app.WaitFor("text:第一行\n第二行\n第三行", time.Second)
+	app.Press("id:row-toggle-one")
+	app.WaitFor("text:第一行\n第二行", time.Second)
 }

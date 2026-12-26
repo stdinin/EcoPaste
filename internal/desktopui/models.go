@@ -54,14 +54,16 @@ type SettingsModel interface {
 // Model carries the services shared by the clipboard panel and the settings
 // window. A nil History or Settings gives a read-only view.
 type Model struct {
-	History      HistoryModel
-	Settings     SettingsModel
-	ReadOnly     bool
-	Version      string
-	AppIcon      []byte
-	OnFocusLost  func()
-	OnHide       func()
-	OpenSettings func()
+	// BindFragmentCopy lets Windows handle a copy press before NSGo clears the selection.
+	BindFragmentCopy func(func(float64, float64) bool)
+	History          HistoryModel
+	Settings         SettingsModel
+	ReadOnly         bool
+	Version          string
+	AppIcon          []byte
+	OnFocusLost      func()
+	OnHide           func()
+	OpenSettings     func()
 	// Post schedules UI work on the host's app scope so it survives window rerenders.
 	Post func(func())
 	// BackupRequests delivers backup archives the system asked the app to open.

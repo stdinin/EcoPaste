@@ -54,6 +54,7 @@ type panelState struct {
 	previewAnchorOff *core.Signal[bool]
 	previewPlacement *core.Signal[core.Placement]
 	previewArrowY    *core.Signal[float64]
+	rowSelection     *core.Signal[rowSelection]
 	// previewSelection and previewSelectionID remember the live preview text
 	// selection and the entry it belongs to, so a stale selection from a
 	// closed or switched preview never overrides the list copy shortcut.
@@ -93,6 +94,7 @@ func newPanelState(cx *core.Scope, model Model) *panelState {
 	history.previewOpen = previewOpen
 	state := &panelState{
 		historyState:      history,
+		rowSelection:      core.NewSignal(cx, rowSelection{}),
 		scope:             cx,
 		model:             model,
 		groupPromptAnchor: core.Ref{},
@@ -114,6 +116,9 @@ func newPanelState(cx *core.Scope, model Model) *panelState {
 		display:           core.NewSignal(cx, panelDisplay(model)),
 		shortcuts:         core.NewSignal(cx, panelShortcuts(model)),
 		hoveredID:         core.NewSignal(cx, ""),
+	}
+	if model.BindFragmentCopy != nil {
+		model.BindFragmentCopy(state.copyFragmentAt)
 	}
 	history.restoreFocus = state.restoreSearchFocus
 	history.closePreview = state.closePreview
@@ -392,6 +397,7 @@ func ClipboardPanelWindows(model Model) (main, capsule func(*core.Scope) core.No
 	}
 	prepareShow = func() {
 		if state != nil {
+			state.clearRowSelection()
 			state.resetPanelFade()
 		}
 	}
@@ -410,9 +416,10 @@ func ClipboardPanelWindows(model Model) (main, capsule func(*core.Scope) core.No
 func preparePanelScope(cx *core.Scope) {
 	i18n.Watch(cx)
 	ui.SetAdapt(cx, ui.Adapt{Touch: ui.TouchAuto, Compact: ui.CompactOff, System: ui.SystemAuto})
-	// macOS keeps scroll indicators overlaid and visible only while
-	// scrolling; NSGo's default Windows indicator stays pinned and bright.
-	base.SetScrollbarTheme(cx, ui.ScrollbarTheme(cx))
+	// Make overflowing history discoverable before the first wheel event.
+	bars := ui.ScrollbarTheme(cx)
+	bars.Mode = base.ScrollbarAlways
+	base.SetScrollbarTheme(cx, bars)
 }
 
 func ensurePanelState(cx *core.Scope, model Model, state *panelState) *panelState {

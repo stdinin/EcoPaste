@@ -63,6 +63,7 @@ const (
 	wmLButtonDown = 0x0201
 	wmRButtonDown = 0x0204
 	wmMButtonDown = 0x0207
+	wmMouseWheel  = 0x020A
 )
 
 type kbdLLHookStruct struct {
@@ -304,6 +305,25 @@ func mouseHookProc(nCode, wParam, lParam uintptr) uintptr {
 	}
 	mouse := (*mouseLLHookStruct)(hookPointer(lParam))
 	if mouse == nil {
+		return nextHook(nCode, wParam, lParam)
+	}
+	// A non-activating panel cannot rely on Windows' optional inactive
+	// window scrolling. Route exactly once, only over our own surface.
+	if wParam == wmMouseWheel && !p.realActive.Load() {
+		x, y := mouse.pt.x, mouse.pt.y
+		hit, _, _ := windowFromPointPanel.Call(uintptr(uint32(x)) | uintptr(uint32(y))<<32)
+		if hit == p.hwnd && hit != 0 {
+			var keys uintptr
+			for _, key := range [...]struct{ vk, mask uintptr }{{1, 1}, {2, 2}, {16, 4}, {17, 8}, {4, 16}, {5, 32}, {6, 64}} {
+				if down, _, _ := getAsyncKeyStatePanel.Call(key.vk); down&0x8000 != 0 {
+					keys |= key.mask
+				}
+			}
+			wp, lp := panelWheelParams(x, y, mouse.mouseData, keys)
+			if sent, _, _ := postMessagePanel.Call(hit, wmMouseWheel, wp, lp); sent != 0 {
+				return 1
+			}
+		}
 		return nextHook(nCode, wParam, lParam)
 	}
 	if wParam != wmLButtonDown && wParam != wmRButtonDown && wParam != wmMButtonDown {

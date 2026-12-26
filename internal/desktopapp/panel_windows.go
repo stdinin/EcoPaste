@@ -20,10 +20,12 @@ func panelFallbackHeight() float64 { return float64(panelHeight) }
 // caret untouched. The capsule is bound to the main window natively (owned
 // popup), since PanelOptions has no parent option.
 func fillClipboardPanel(app *core.Scope, model desktopui.Model, handles *panelHandles) {
+	binder := &panelWindowBinding{}
+	model.BindFragmentCopy = func(f func(float64, float64) bool) { binder.copyAt = f }
 	mainView, capsuleView, blankListDrag, prepareShow, fadeOut := desktopui.ClipboardPanelWindows(model)
 	handles.prepareShow = prepareShow
 	handles.fadeOut = fadeOut
-	binder := &panelWindowBinding{blankDrag: blankListDrag}
+	binder.blankDrag = blankListDrag
 	options := func(width, height core.Points) desktop.PanelOptions {
 		return desktop.PanelOptions{
 			Width:       width,
@@ -87,6 +89,7 @@ type panelWindowBinding struct {
 	mu        sync.Mutex
 	owner     uintptr
 	capsule   uintptr
+	copyAt    func(float64, float64) bool
 	blankDrag func(x, y float64) bool
 	bound     bool
 }
@@ -117,7 +120,7 @@ func (b *panelWindowBinding) attach(hwnd uintptr, capsule bool) {
 	if !ready {
 		return
 	}
-	if err := nativewindows.BindPanelWindows(owner, child, b.blankDrag); err != nil {
+	if err := nativewindows.BindPanelWindows(owner, child, b.blankDrag, func(x, y float64) bool { return b.copyAt != nil && b.copyAt(x, y) }); err != nil {
 		slog.Error("bind panel windows", "module", "desktopapp.panel", "error", err)
 	}
 }

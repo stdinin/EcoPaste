@@ -281,7 +281,7 @@ func (s *panelState) bindWindowShortcuts(cx *core.Scope) {
 		if s.shortcutBlocked() {
 			return
 		}
-		if s.copyPreviewSelection() {
+		if s.copyPreviewSelection() || s.copyRowSelection() {
 			return
 		}
 		s.dismissPreview()
