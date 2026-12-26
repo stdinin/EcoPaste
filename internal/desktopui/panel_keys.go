@@ -115,6 +115,7 @@ func bindPanelShortcuts(cx *core.Scope, state *panelState) {
 			if !enabled(state.shortcuts.Get()) || state.shortcutBlocked() {
 				return
 			}
+			state.clearRowSelection()
 			run()
 		}
 	}
@@ -219,6 +220,7 @@ func (s *panelState) bindWindowShortcuts(cx *core.Scope) {
 		if s.shortcutBlocked() {
 			return
 		}
+		s.clearRowSelection()
 		s.dismissPreview()
 		if s.searchRef != nil {
 			s.searchRef.Focus()
@@ -281,7 +283,7 @@ func (s *panelState) bindWindowShortcuts(cx *core.Scope) {
 		if s.shortcutBlocked() {
 			return
 		}
-		if s.copyPreviewSelection() {
+		if s.copyPreviewSelection() || s.copyRowSelection() {
 			return
 		}
 		s.dismissPreview()

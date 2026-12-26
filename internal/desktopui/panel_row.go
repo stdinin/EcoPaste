@@ -309,16 +309,76 @@ func historyRowNote(cx *core.Scope, state *panelState, item presentation.History
 }
 
 func historyRowText(cx *core.Scope, state *panelState, item presentation.HistoryRow, display presentation.PanelDisplay, dark bool) core.Node {
+	if item.Kind != "text" {
+		return historyRowTextBody(cx, state, item, display, dark, false, nil)
+	}
+	expanded := core.NewSignal(cx, false)
+	overflow := core.NewSignal(cx, false)
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, MinWidth: core.Pt(0)}, Children: []core.Node{
+		core.Dynamic(func(cx *core.Scope) core.Node {
+			body := historyRowTextBody(cx, state, item, display, dark, expanded.Get(), overflow.Set)
+			return selectableRowBody(cx, state, item.ID, body)
+		}),
+		core.Dynamic(func(cx *core.Scope) core.Node {
+			open := expanded.Get()
+			if !open && !overflow.Get() {
+				return core.View{}
+			}
+			label := i18n.T(i18n.PanelExpand)
+			if open {
+				label = i18n.T(i18n.PanelCollapse)
+			}
+			return core.Text{TestID: "row-toggle-" + item.ID, Content: label, Style: core.Style{FontSize: 11, LineHeight: 17, FlexShrink: core.NoShrink, Margin: core.Edges{Left: 4}}, StyleFunc: historyRowInkStyle(cx, state, item.ID, historyRowInkPreview), OnPress: func(core.PressEvent) {
+				state.clearRowSelection()
+				expanded.Set(!open)
+			}}
+		}),
+	}}
+}
+
+func historyRowTextBody(cx *core.Scope, state *panelState, item presentation.HistoryRow, display presentation.PanelDisplay, dark bool, expanded bool, clipped func(bool)) core.Node {
 	title := strings.TrimSpace(item.Title)
 	if title == "" {
 		title = i18n.T(i18n.PanelEmpty)
 	}
 	preview := strings.TrimSpace(item.Preview)
 	titleMax := max(display.TextMaxLines, 1)
-	if preview != "" && display.TextMaxLines > 1 {
+	if preview != "" && (expanded || display.TextMaxLines > 1) {
 		titleMax = 1
 	} else {
 		preview = ""
+	}
+	previewMax := min(display.TextMaxLines-1, 4)
+	if expanded {
+		titleMax, previewMax = 0, 0
+	}
+	// Some native text engines apply MaxLines per paragraph.
+	hiddenLines := false
+	if clipped != nil && !expanded && previewMax > 0 {
+		lines := strings.SplitN(preview, "\n", previewMax+1)
+		if len(lines) > previewMax {
+			preview = strings.Join(lines[:previewMax], "\n")
+			hiddenLines = true
+		}
+	}
+	var press func(core.PressEvent)
+	if clipped != nil {
+		press = func(e core.PressEvent) { state.clickRow(item.ID, e.Clicks) }
+	}
+	var titleCut, bodyCut bool
+	observe := func(body bool, text string) func([]core.TextLine) {
+		if expanded || clipped == nil {
+			return nil
+		}
+		return func(lines []core.TextLine) {
+			cut := len(lines) > 0 && lines[len(lines)-1].End < len(text)
+			if body {
+				bodyCut = cut
+			} else {
+				titleCut = cut
+			}
+			clipped(hiddenLines || titleCut || bodyCut || (preview == "" && strings.TrimSpace(item.Preview) != ""))
+		}
 	}
 	titleStyle := historyRowTitleStyle(item.Kind)
 	titleInk := historyRowInkStyle(cx, state, item.ID, historyRowInkTitle)
@@ -334,18 +394,18 @@ func historyRowText(cx *core.Scope, state *panelState, item presentation.History
 			},
 			Children: []core.Node{
 				historyRowColorSwatch(cx, item.ID, swatch),
-				highlightRowText(state, title, dark, titleMax, titleStyle, titleInk),
+				measuredRowText(state, title, dark, titleMax, titleStyle, titleInk, observe(false, title), press),
 			},
 		}
 	} else {
-		titleNode = highlightRowText(state, title, dark, titleMax, titleStyle, titleInk)
+		titleNode = measuredRowText(state, title, dark, titleMax, titleStyle, titleInk, observe(false, title), press)
 	}
 	texts := []core.Node{titleNode}
 	if preview != "" {
-		texts = append(texts, highlightRowText(
-			state, preview, dark, min(display.TextMaxLines-1, 4),
+		texts = append(texts, measuredRowText(
+			state, preview, dark, previewMax,
 			core.Style{FontSize: 12, LineHeight: 15},
-			historyRowInkStyle(cx, state, item.ID, historyRowInkPreview),
+			historyRowInkStyle(cx, state, item.ID, historyRowInkPreview), observe(true, preview), press,
 		))
 	}
 	return core.View{

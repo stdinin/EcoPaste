@@ -344,6 +344,8 @@
     "failed": "Couldn’t open log folder"
   },
   "panel": {
+    "expand": "Expand",
+    "collapse": "Collapse",
     "all": "All",
     "clearHistory": "Clear History",
     "count": "Items: %d",

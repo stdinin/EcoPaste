@@ -123,6 +123,8 @@ const (
 	PanelFilesCategory             = Key("panel.files")
 	PanelFilter                    = Key("panel.filter")
 	PanelClearHistory              = Key("panel.clearHistory")
+	PanelExpand                    = Key("panel.expand")
+	PanelCollapse                  = Key("panel.collapse")
 	PanelEmpty                     = Key("panel.empty")
 	PanelEmptyDetail               = Key("panel.emptyDetail")
 	PanelEmptyText                 = Key("panel.emptyText")

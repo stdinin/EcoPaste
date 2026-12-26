@@ -488,14 +488,27 @@ func highlightedSpans(text string, tokens []string, dark bool) []core.Span {
 // highlightRowText builds a text node that highlights query keywords in its
 // content while keeping the shared label style and selection ink.
 func highlightRowText(state *panelState, text string, dark bool, maxLines int, style core.Style, styleFunc func() core.Style) core.Node {
+	return measuredRowText(state, text, dark, maxLines, style, styleFunc, nil, nil)
+}
+func measuredRowText(state *panelState, text string, dark bool, maxLines int, style core.Style, styleFunc func() core.Style, layout func([]core.TextLine), press func(core.PressEvent)) core.Node {
 	return core.Dynamic(func(*core.Scope) core.Node {
 		highlight := state.queryHighlight.Get()
 		var spans []core.Span
 		if highlight != nil {
 			spans = highlight.spans(text, dark)
 		}
+		// Native selectable link spans forward a click but cancel the press
+		// once a drag crosses the selection threshold.
+		if press != nil {
+			if len(spans) == 0 {
+				spans = []core.Span{{Content: text}}
+			}
+			for i := range spans {
+				spans[i].OnPress = press
+			}
+		}
 		return core.Text{
-			Content:   text,
+			Content: text, OnTextLayout: layout,
 			Spans:     spans,
 			MaxLines:  maxLines,
 			Style:     style,
